@@ -39,9 +39,11 @@ model OrganizationUser {
   organizationId  String
   userId          String
   roleInOrg       MembershipRole @default(MEMBER)
+  roleId          String?
 
   organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role            Role?          @relation(fields: [roleId], references: [id], onDelete: SetNull)
 
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
@@ -82,15 +84,16 @@ model User {
 }
 
 model Role {
-  id          String   @id @default(uuid())
-  name        String   @unique @db.VarChar(100)   // e.g. "Finance Manager"
-  description String?  @db.Text
-  isSystem    Boolean  @default(false)
+  id                String             @id @default(uuid())
+  name              String             @unique @db.VarChar(100)   // e.g. "Finance Manager"
+  description       String?            @db.Text
+  isSystem          Boolean            @default(false)
 
-  permissions RolePermission[]
+  permissions       RolePermission[]
+  organizationUsers OrganizationUser[]
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
   @@map("roles")
 }

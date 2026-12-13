@@ -1,269 +1,348 @@
+// app/dashboard/roles/page.tsx
 'use client';
 
-import { useState } from 'react';
-import { Shield, Key, Plus, MoreHorizontal, Edit, Trash2, X, Check } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Plus, Shield, Trash2, Check, X, Loader2 } from 'lucide-react';
+import {
+  getRolesWithPermissions,
+  createRole,
+  updateRolePermissions,
+  deleteRole,
+} from '@/app/actions/rbac';
+import { RBAC_RESOURCES, RBAC_ACTIONS } from '@/lib/rbacConstants';
 
-// Mock data based on your Prisma schema
-const resources = ['Products', 'Employees', 'Sales', 'Customers', 'Warehouses'];
-const actions = ['read', 'create', 'update', 'delete'];
+interface RoleRow {
+  id: string;
+  name: string;
+  description: string | null;
+  isSystem: boolean;
+  memberCount: number;
+  permissionKeys: string[];
+}
 
-const initialRoles = [
-  { 
-    id: 'ROLE-001', 
-    name: 'System Admin', 
-    description: 'Full access to all system features and settings.', 
-    isSystem: true, 
-    usersCount: 2 
-  },
-  { 
-    id: 'ROLE-002', 
-    name: 'Sales Manager', 
-    description: 'Can manage sales, customers, and view products. Cannot delete records.', 
-    isSystem: false, 
-    usersCount: 5 
-  },
-  { 
-    id: 'ROLE-003', 
-    name: 'Warehouse Staff', 
-    description: 'Can view and update stock levels. No access to financial data.', 
-    isSystem: false, 
-    usersCount: 12 
-  },
-];
+export default function RolesPage() {
+  const [roles, setRoles] = useState<RoleRow[]>([]);
+  const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
+  const [draftKeys, setDraftKeys] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [statusMsg, setStatusMsg] = useState('');
 
-export default function RolesPermissionsPage() {
-  const [roles, setRoles] = useState(initialRoles);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
-  
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [formData, setFormData] = useState({ name: '', description: '' });
-  
-  // State for the permission matrix (checkboxes)
-  const [permissions, setPermissions] = useState<Record<string, Record<string, boolean>>>({});
+  const [newRoleName, setNewRoleName] = useState('');
+  const [newRoleDesc, setNewRoleDesc] = useState('');
 
-  // Initialize empty permissions matrix
-  const initializePermissions = () => {
-    const initialPerms: Record<string, Record<string, boolean>> = {};
-    resources.forEach(res => {
-      initialPerms[res] = {};
-      actions.forEach(act => {
-        initialPerms[res][act] = false;
-      });
-    });
-    return initialPerms;
-  };
-
-  const handleAddClick = () => {
-    setEditingId(null);
-    setFormData({ name: '', description: '' });
-    setPermissions(initializePermissions());
-    setIsModalOpen(true);
-  };
-
-  const handleEditClick = (role: any) => {
-    if (role.isSystem) return; // Prevent editing system roles in UI
-    setEditingId(role.id);
-    setFormData({ name: role.name, description: role.description });
-    // In a real app, you'd fetch their existing permissions here. 
-    // We'll just initialize a blank/mock one for the demo.
-    setPermissions(initializePermissions()); 
-    setIsModalOpen(true);
-    setActiveDropdown(null);
-  };
-
-  const handleDeleteClick = (id: string, isSystem: boolean) => {
-    if (isSystem) return; // Prevent deleting system roles
-    setRoles(roles.filter(r => r.id !== id));
-    setActiveDropdown(null);
-  };
-
-  const togglePermission = (resource: string, action: string) => {
-    setPermissions(prev => ({
-      ...prev,
-      [resource]: {
-        ...prev[resource],
-        [action]: !prev[resource][action]
+  const loadRoles = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const res = await getRolesWithPermissions();
+      setRoles(res.roles);
+      if (res.roles.length > 0 && !selectedRoleId) {
+        setSelectedRoleId(res.roles[0].id);
+        setDraftKeys(res.roles[0].permissionKeys);
       }
-    }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load roles.');
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedRoleId]);
+
+  useEffect(() => {
+    loadRoles();
+  }, [loadRoles]);
+
+  const selectedRole = roles.find((r) => r.id === selectedRoleId) || null;
+
+  const handleSelectRole = (role: RoleRow) => {
+    setSelectedRoleId(role.id);
+    setDraftKeys(role.permissionKeys);
+    setStatusMsg('');
+    setError('');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (editingId) {
-      setRoles(roles.map(r => r.id === editingId ? { ...r, ...formData } : r));
-    } else {
-      const newId = `ROLE-00${roles.length + 1}`;
-      setRoles([{ ...formData, id: newId, isSystem: false, usersCount: 0 }, ...roles]);
+  const togglePermission = (key: string) => {
+    if (selectedRole?.name === 'Super Admin') return;
+    setDraftKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  const handleSaveMatrix = async () => {
+    if (!selectedRole) return;
+    setSaving(true);
+    setError('');
+    setStatusMsg('');
+    try {
+      await updateRolePermissions(selectedRole.id, draftKeys);
+      setRoles((prev) =>
+        prev.map((r) =>
+          r.id === selectedRole.id ? { ...r, permissionKeys: draftKeys } : r
+        )
+      );
+      setStatusMsg('Permissions saved.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save permissions.');
+    } finally {
+      setSaving(false);
     }
-    setIsModalOpen(false);
+  };
+
+  const handleCreateRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      const created = await createRole({
+        name: newRoleName,
+        description: newRoleDesc,
+        permissionKeys: ['product:read', 'customer:read'],
+      });
+      setNewRoleName('');
+      setNewRoleDesc('');
+      setIsModalOpen(false);
+      const res = await getRolesWithPermissions();
+      setRoles(res.roles);
+      const found = res.roles.find((r) => r.id === created.id);
+      if (found) {
+        setSelectedRoleId(found.id);
+        setDraftKeys(found.permissionKeys);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create role.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteRole = async (roleId: string) => {
+    setError('');
+    try {
+      await deleteRole(roleId);
+      const remaining = roles.filter((r) => r.id !== roleId);
+      setRoles(remaining);
+      if (selectedRoleId === roleId && remaining.length > 0) {
+        setSelectedRoleId(remaining[0].id);
+        setDraftKeys(remaining[0].permissionKeys);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete role.');
+    }
   };
 
   return (
-    <div className="space-y-6 relative">
-      {/* Header */}
+    <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-            <Key className="text-violet-500" /> Roles & Permissions
-          </h2>
-          <p className="text-zinc-400 text-sm mt-1">Configure custom access levels and security policies.</p>
+          <h1 className="text-xl font-semibold text-zinc-100 tracking-tight">Roles & RBAC</h1>
+          <p className="text-xs text-zinc-400 mt-0.5">
+            Define custom roles and enforce granular resource permissions across all Server Actions.
+          </p>
         </div>
-        <button 
-          onClick={handleAddClick}
-          className="flex items-center gap-2 px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium rounded-xl shadow-[0_0_15px_rgba(139,92,246,0.3)] transition-all"
+        <button
+          onClick={() => setIsModalOpen(true)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium rounded-md transition-colors cursor-pointer"
         >
-          <Plus size={16} /> Create Custom Role
+          <Plus size={14} /> New role
         </button>
       </div>
 
-      {/* Roles List */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {roles.map((role) => (
-          <div key={role.id} className="bg-[#0a0a0a] border border-white/[0.05] rounded-2xl p-6 hover:border-white/[0.1] transition-colors relative group flex flex-col">
-            
-            {/* Dropdown Menu (Only for non-system roles) */}
-            {!role.isSystem && (
-              <div className="absolute top-4 right-4 z-10">
-                <button 
-                  onClick={() => setActiveDropdown(activeDropdown === role.id ? null : role.id)}
-                  className="p-1.5 text-zinc-500 hover:text-white hover:bg-white/[0.1] rounded-lg transition-colors focus:outline-none"
-                >
-                  <MoreHorizontal size={18} />
-                </button>
-                {activeDropdown === role.id && (
-                  <div className="absolute right-0 top-8 w-36 bg-[#121212] border border-white/[0.1] rounded-xl shadow-2xl z-20 py-1 overflow-hidden">
-                    <button onClick={() => handleEditClick(role)} className="w-full px-4 py-2 text-left text-sm text-zinc-300 hover:bg-white/[0.05] hover:text-white flex items-center gap-2"><Edit size={14} /> Edit Role</button>
-                    <button onClick={() => handleDeleteClick(role.id, role.isSystem)} className="w-full px-4 py-2 text-left text-sm text-red-400 hover:bg-red-500/10 flex items-center gap-2"><Trash2 size={14} /> Delete Role</button>
-                  </div>
-                )}
-              </div>
-            )}
+      {error && (
+        <div className="bg-red-950/40 border border-red-900/60 text-red-300 text-xs p-3 rounded-md">
+          {error}
+        </div>
+      )}
+      {statusMsg && (
+        <div className="bg-emerald-950/30 border border-emerald-900/50 text-emerald-300 text-xs p-3 rounded-md">
+          {statusMsg}
+        </div>
+      )}
 
-            <div className="flex items-start gap-4 mb-4">
-              <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border ${
-                role.isSystem ? 'bg-fuchsia-500/10 border-fuchsia-500/20 text-fuchsia-400' : 'bg-violet-500/10 border-violet-500/20 text-violet-400'
-              }`}>
-                <Shield size={24} />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-semibold text-white">{role.name}</h3>
-                  {role.isSystem && <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-fuchsia-500/20 text-fuchsia-400 border border-fuchsia-500/30 uppercase tracking-wider">System</span>}
-                </div>
-                <p className="text-xs text-zinc-500 font-mono mt-1">{role.id}</p>
-              </div>
+      {loading ? (
+        <div className="bg-[#121419] border border-[#232730] rounded-lg p-12 text-center text-xs text-zinc-500">
+          <Loader2 size={16} className="animate-spin inline mr-2" />
+          Loading roles & permission matrix...
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Roles List */}
+          <div className="bg-[#121419] border border-[#232730] rounded-lg overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#232730] text-xs font-medium text-zinc-300">
+              Roles ({roles.length})
             </div>
-
-            <p className="text-sm text-zinc-400 flex-1 mb-6 leading-relaxed">
-              {role.description}
-            </p>
-
-            <div className="pt-4 border-t border-white/[0.05] flex items-center justify-between">
-              <div className="flex -space-x-2">
-                {[...Array(Math.min(role.usersCount, 3))].map((_, i) => (
-                  <div key={i} className="w-8 h-8 rounded-full bg-zinc-800 border-2 border-[#0a0a0a] flex items-center justify-center text-[10px] font-bold text-zinc-400">
-                    U
+            <div className="divide-y divide-[#232730]">
+              {roles.map((role) => {
+                const isSelected = role.id === selectedRoleId;
+                return (
+                  <div
+                    key={role.id}
+                    onClick={() => handleSelectRole(role)}
+                    className={`px-4 py-3 flex items-center justify-between cursor-pointer transition-colors ${
+                      isSelected ? 'bg-[#191c23]' : 'hover:bg-[#191c23]/50'
+                    }`}
+                  >
+                    <div className="min-w-0 pr-2">
+                      <div className="flex items-center gap-2">
+                        <Shield size={13} className="text-zinc-400 shrink-0" />
+                        <span className="text-xs font-medium text-zinc-100 truncate">
+                          {role.name}
+                        </span>
+                        {role.isSystem && (
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#0c0d10] border border-[#232730] text-zinc-400">
+                            System
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-zinc-500 mt-0.5 truncate">
+                        {role.permissionKeys.length} capabilities · {role.memberCount} assigned
+                      </div>
+                    </div>
+                    {!role.isSystem && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteRole(role.id);
+                        }}
+                        aria-label={`Delete ${role.name}`}
+                        className="p-1 text-zinc-500 hover:text-red-400 cursor-pointer"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
                   </div>
-                ))}
-                {role.usersCount > 3 && (
-                  <div className="w-8 h-8 rounded-full bg-white/[0.05] border-2 border-[#0a0a0a] flex items-center justify-center text-xs font-medium text-zinc-300">
-                    +{role.usersCount - 3}
-                  </div>
-                )}
-                {role.usersCount === 0 && (
-                  <span className="text-sm text-zinc-500">No users assigned</span>
-                )}
-              </div>
-              <button className="text-sm font-medium text-violet-400 hover:text-violet-300 transition-colors">
-                View Users
-              </button>
+                );
+              })}
             </div>
           </div>
-        ))}
-      </div>
 
-      {/* Add / Edit Role Modal Overlay */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0a0a0a] border border-white/[0.1] rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-            
-            <div className="px-6 py-4 border-b border-white/[0.05] flex justify-between items-center bg-white/[0.01] shrink-0">
-              <h3 className="text-lg font-semibold text-white">
-                {editingId ? 'Edit Role Permissions' : 'Create Custom Role'}
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-zinc-500 hover:text-white transition-colors"><X size={20} /></button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="flex flex-col overflow-hidden">
-              <div className="p-6 space-y-6 overflow-y-auto custom-scrollbar">
-                
-                {/* Role Details */}
-                <div className="space-y-4">
-                  <h4 className="text-sm font-medium text-white border-b border-white/[0.05] pb-2">Role Information</h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-medium text-zinc-400 mb-1.5">Role Name</label>
-                      <input required type="text" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-violet-500/50" placeholder="e.g. Marketing Lead" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-zinc-400 mb-1.5">Description</label>
-                      <input required type="text" value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-violet-500/50" placeholder="Brief explanation of access..." />
-                    </div>
+          {/* Permission Matrix */}
+          <div className="lg:col-span-2 bg-[#121419] border border-[#232730] rounded-lg overflow-hidden">
+            {selectedRole ? (
+              <>
+                <div className="px-5 py-3.5 border-b border-[#232730] flex items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-sm font-medium text-zinc-100">{selectedRole.name}</h2>
+                    <p className="text-[11px] text-zinc-500">
+                      {selectedRole.description || 'Configure resource-level capabilities.'}
+                    </p>
                   </div>
+                  {selectedRole.name !== 'Super Admin' && (
+                    <button
+                      onClick={handleSaveMatrix}
+                      disabled={saving}
+                      className="px-3 py-1.5 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium disabled:opacity-50 cursor-pointer"
+                    >
+                      {saving ? 'Saving...' : 'Save permissions'}
+                    </button>
+                  )}
                 </div>
 
-                {/* Permissions Matrix */}
-                <div className="space-y-4">
-                  <h4 className="text-sm font-medium text-white border-b border-white/[0.05] pb-2">Resource Permissions</h4>
-                  
-                  <div className="border border-white/[0.05] rounded-xl overflow-hidden bg-white/[0.01]">
-                    <table className="w-full text-sm text-left">
-                      <thead className="bg-white/[0.02] border-b border-white/[0.05]">
-                        <tr>
-                          <th className="px-4 py-3 font-medium text-zinc-300 w-1/3">Resource module</th>
-                          {actions.map(action => (
-                            <th key={action} className="px-4 py-3 font-medium text-zinc-300 text-center capitalize">{action}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/[0.05]">
-                        {resources.map(resource => (
-                          <tr key={resource} className="hover:bg-white/[0.02] transition-colors">
-                            <td className="px-4 py-3 font-medium text-zinc-200">{resource}</td>
-                            {actions.map(action => (
-                              <td key={action} className="px-4 py-3 text-center">
-                                <label className="inline-flex items-center cursor-pointer">
-                                  <input 
-                                    type="checkbox" 
-                                    className="hidden"
-                                    checked={permissions[resource]?.[action] || false}
-                                    onChange={() => togglePermission(resource, action)}
-                                  />
-                                  <div className={`w-5 h-5 rounded border flex items-center justify-center transition-all ${
-                                    permissions[resource]?.[action] 
-                                      ? 'bg-violet-600 border-violet-600 text-white shadow-[0_0_10px_rgba(139,92,246,0.3)]' 
-                                      : 'bg-white/[0.02] border-white/[0.1] text-transparent hover:border-violet-500/50'
-                                  }`}>
-                                    <Check size={12} strokeWidth={3} />
-                                  </div>
-                                </label>
-                              </td>
-                            ))}
-                          </tr>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-[#232730] text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+                        <th className="px-5 py-2.5 font-medium">Resource</th>
+                        {RBAC_ACTIONS.map((act) => (
+                          <th key={act} className="px-4 py-2.5 font-medium text-center">
+                            {act}
+                          </th>
                         ))}
-                      </tbody>
-                    </table>
-                  </div>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#232730] text-xs">
+                      {RBAC_RESOURCES.map((res) => (
+                        <tr key={res.id} className="hover:bg-[#191c23]/40">
+                          <td className="px-5 py-2.5 font-medium text-zinc-200">{res.label}</td>
+                          {RBAC_ACTIONS.map((act) => {
+                            const key = `${res.id}:${act}`;
+                            const checked =
+                              selectedRole.name === 'Super Admin' || draftKeys.includes(key);
+                            return (
+                              <td key={act} className="px-4 py-2.5 text-center">
+                                <button
+                                  type="button"
+                                  disabled={selectedRole.name === 'Super Admin'}
+                                  onClick={() => togglePermission(key)}
+                                  className={`w-5 h-5 rounded inline-flex items-center justify-center border transition-colors ${
+                                    checked
+                                      ? 'bg-zinc-100 border-zinc-100 text-zinc-950'
+                                      : 'bg-[#0c0d10] border-[#313744] text-transparent hover:border-zinc-400'
+                                  } ${
+                                    selectedRole.name === 'Super Admin'
+                                      ? 'opacity-60 cursor-not-allowed'
+                                      : 'cursor-pointer'
+                                  }`}
+                                >
+                                  <Check size={12} />
+                                </button>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-
+              </>
+            ) : (
+              <div className="p-10 text-center text-xs text-zinc-500">
+                Select a role to configure permissions.
               </div>
+            )}
+          </div>
+        </div>
+      )}
 
-              {/* Modal Actions */}
-              <div className="px-6 py-4 border-t border-white/[0.05] bg-white/[0.01] flex justify-end gap-3 shrink-0">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-sm font-medium text-zinc-300 hover:text-white bg-white/[0.02] border border-white/[0.05] rounded-xl transition-colors">Cancel</button>
-                <button type="submit" className="px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium rounded-xl shadow-[0_0_15px_rgba(139,92,246,0.3)] transition-all">
-                  {editingId ? 'Save Configuration' : 'Create Role'}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="bg-[#121419] border border-[#232730] rounded-lg w-full max-w-md p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-sm font-semibold text-zinc-100">Create custom role</h2>
+              <button
+                onClick={() => setIsModalOpen(false)}
+                className="text-zinc-500 hover:text-zinc-200 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleCreateRole} className="space-y-3">
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Role name</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Inventory Clerk"
+                  value={newRoleName}
+                  onChange={(e) => setNewRoleName(e.target.value)}
+                  className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-1.5 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Description</label>
+                <input
+                  type="text"
+                  placeholder="Can view and update warehouse stock"
+                  value={newRoleDesc}
+                  onChange={(e) => setNewRoleDesc(e.target.value)}
+                  className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-1.5 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#232730]">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="px-3 py-1.5 rounded-md bg-[#191c23] border border-[#232730] text-xs text-zinc-300 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-3 py-1.5 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium cursor-pointer"
+                >
+                  {saving ? 'Creating...' : 'Create role'}
                 </button>
               </div>
             </form>

@@ -1,190 +1,384 @@
+// app/dashboard/users/page.tsx
 'use client';
 
-import { useState } from 'react';
-import { ShieldAlert, Search, MoreHorizontal, Edit, Trash2, X, UserPlus, Shield } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Plus, Search, X, Loader2 } from 'lucide-react';
+import {
+  getOrganizationMembers,
+  inviteOrganizationMember,
+  assignMemberRole,
+  toggleMemberStatus,
+} from '@/app/actions/rbac';
+import type { MembershipRole } from '@prisma/client';
 
-const initialUsers = [
-  { id: 'USR-1', firstName: 'Rahim', lastName: 'Khan', email: 'rahim@acme.com', role: 'ADMIN', status: 'Active' },
-  { id: 'USR-2', firstName: 'Sarah', lastName: 'Jenkins', email: 'sarah.j@acme.com', role: 'MANAGER', status: 'Active' },
-  { id: 'USR-3', firstName: 'Guest', lastName: 'Account', email: 'guest@acme.com', role: 'VIEWER', status: 'Inactive' },
-];
+interface MemberRow {
+  membershipId: string;
+  userId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  isActive: boolean;
+  roleInOrg: MembershipRole;
+  roleId: string | null;
+  roleName: string | null;
+}
+
+interface RoleOption {
+  id: string;
+  name: string;
+}
+
+const MEMBERSHIP_ROLES: MembershipRole[] = ['OWNER', 'ADMIN', 'MANAGER', 'MEMBER', 'VIEWER'];
 
 export default function UsersPage() {
-  const [users, setUsers] = useState(initialUsers);
+  const [members, setMembers] = useState<MemberRow[]>([]);
+  const [roles, setRoles] = useState<RoleOption[]>([]);
+  const [currentUserId, setCurrentUserId] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
-  
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [formData, setFormData] = useState({ firstName: '', lastName: '', email: '', role: 'MEMBER', status: 'Active' });
 
-  const handleAddClick = () => {
-    setEditingId(null);
-    setFormData({ firstName: '', lastName: '', email: '', role: 'MEMBER', status: 'Active' });
-    setIsModalOpen(true);
-  };
+  const [formData, setFormData] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    password: '',
+    roleInOrg: 'MEMBER' as MembershipRole,
+    roleId: '',
+  });
 
-  const handleEditClick = (u: any) => {
-    setEditingId(u.id);
-    setFormData({ firstName: u.firstName, lastName: u.lastName, email: u.email, role: u.role, status: u.status });
-    setIsModalOpen(true);
-    setActiveDropdown(null);
-  };
-
-  const handleDeleteClick = (id: string) => {
-    setUsers(users.filter(u => u.id !== id));
-    setActiveDropdown(null);
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (editingId) {
-      setUsers(users.map(u => u.id === editingId ? { ...formData, id: editingId } : u));
-    } else {
-      const newId = `USR-${users.length + 1}`;
-      setUsers([{ ...formData, id: newId }, ...users]);
+  const loadData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const res = await getOrganizationMembers();
+      setMembers(res.members);
+      setRoles(res.roles);
+      setCurrentUserId(res.currentUserId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load team members.');
+    } finally {
+      setLoading(false);
     }
-    setIsModalOpen(false);
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      await inviteOrganizationMember({
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        email: formData.email,
+        password: formData.password,
+        roleInOrg: formData.roleInOrg,
+        roleId: formData.roleId || null,
+      });
+      setIsModalOpen(false);
+      setFormData({
+        firstName: '',
+        lastName: '',
+        email: '',
+        password: '',
+        roleInOrg: 'MEMBER',
+        roleId: '',
+      });
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create member.');
+    } finally {
+      setSaving(false);
+    }
   };
+
+  const handleRoleChange = async (
+    member: MemberRow,
+    nextOrgRole: MembershipRole,
+    nextRoleId: string | null
+  ) => {
+    setError('');
+    try {
+      await assignMemberRole({
+        membershipId: member.membershipId,
+        roleInOrg: nextOrgRole,
+        roleId: nextRoleId,
+      });
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.membershipId === member.membershipId
+            ? {
+                ...m,
+                roleInOrg: nextOrgRole,
+                roleId: nextRoleId,
+                roleName: roles.find((r) => r.id === nextRoleId)?.name ?? null,
+              }
+            : m
+        )
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update role.');
+    }
+  };
+
+  const handleToggleActive = async (userId: string) => {
+    setError('');
+    try {
+      const res = await toggleMemberStatus(userId);
+      setMembers((prev) =>
+        prev.map((m) => (m.userId === userId ? { ...m, isActive: res.isActive } : m))
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update status.');
+    }
+  };
+
+  const filtered = members.filter(
+    (m) =>
+      `${m.firstName} ${m.lastName}`.toLowerCase().includes(search.toLowerCase()) ||
+      m.email.toLowerCase().includes(search.toLowerCase())
+  );
 
   return (
-    <div className="space-y-6 relative">
+    <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-            System Users
-          </h2>
-          <p className="text-zinc-400 text-sm mt-1">Manage system logins, roles, and access permissions.</p>
+          <h1 className="text-xl font-semibold text-zinc-100 tracking-tight">System Users</h1>
+          <p className="text-xs text-zinc-400 mt-0.5">
+            Add team members and assign organization & custom RBAC roles.
+          </p>
         </div>
-        <button 
-          onClick={handleAddClick}
-          className="flex items-center gap-2 px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium rounded-xl shadow-[0_0_15px_rgba(139,92,246,0.3)] transition-all"
+        <button
+          onClick={() => setIsModalOpen(true)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium rounded-md transition-colors cursor-pointer"
         >
-          <UserPlus size={16} /> Invite User
+          <Plus size={14} /> Add user
         </button>
       </div>
 
-      <div className="bg-[#0a0a0a] border border-white/[0.05] rounded-2xl overflow-visible">
-        <div className="p-4 border-b border-white/[0.05]">
-          <div className="relative max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={16} />
-            <input 
-              type="text" 
-              placeholder="Search system users..." 
-              className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl pl-10 pr-4 py-2 text-sm text-zinc-200 focus:outline-none focus:border-violet-500/50 transition-all"
+      {error && (
+        <div className="bg-red-950/40 border border-red-900/60 text-red-300 text-xs p-3 rounded-md">
+          {error}
+        </div>
+      )}
+
+      <div className="bg-[#121419] border border-[#232730] rounded-lg overflow-hidden">
+        <div className="p-3.5 border-b border-[#232730] flex items-center gap-3">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={14} />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search users..."
+              className="w-full bg-[#0c0d10] border border-[#232730] rounded-md pl-8 pr-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-400 focus:outline-none"
             />
           </div>
+          <span className="text-[11px] font-mono text-zinc-500 tabular-nums ml-auto">
+            {filtered.length} members
+          </span>
         </div>
 
-        <div className="overflow-x-auto min-h-[300px]">
-          <table className="w-full text-sm text-left">
-            <thead className="text-xs text-zinc-500 uppercase bg-white/[0.02] border-b border-white/[0.05]">
-              <tr>
-                <th className="px-6 py-4 font-medium">User</th>
-                <th className="px-6 py-4 font-medium">Email</th>
-                <th className="px-6 py-4 font-medium">System Role</th>
-                <th className="px-6 py-4 font-medium">Status</th>
-                <th className="px-6 py-4 font-medium text-right">Actions</th>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-[#232730] text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+                <th className="px-5 py-2.5 font-medium">User</th>
+                <th className="px-5 py-2.5 font-medium">Org Tier</th>
+                <th className="px-5 py-2.5 font-medium">Custom RBAC Role</th>
+                <th className="px-5 py-2.5 font-medium">Status</th>
+                <th className="px-5 py-2.5 font-medium text-right">Access</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.05]">
-              {users.map((u) => (
-                <tr key={u.id} className="hover:bg-white/[0.02] transition-colors group">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-zinc-700 to-zinc-900 flex items-center justify-center text-xs font-bold text-white">
-                        {u.firstName[0]}{u.lastName[0]}
-                      </div>
-                      <span className="font-medium text-zinc-200">{u.firstName} {u.lastName}</span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 text-zinc-400">{u.email}</td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-1.5 text-zinc-300">
-                      <Shield size={14} className={u.role === 'ADMIN' ? 'text-violet-500' : 'text-zinc-500'} />
-                      <span className="text-xs font-bold tracking-wider">{u.role}</span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${
-                      u.status === 'Active' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'
-                    }`}>
-                      {u.status}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-right relative">
-                    <button 
-                      onClick={() => setActiveDropdown(activeDropdown === u.id ? null : u.id)}
-                      className="p-1.5 text-zinc-500 hover:text-white hover:bg-white/[0.1] rounded-lg transition-colors focus:outline-none"
-                    >
-                      <MoreHorizontal size={16} />
-                    </button>
-                    {activeDropdown === u.id && (
-                      <div className="absolute right-8 top-10 w-36 bg-[#121212] border border-white/[0.1] rounded-xl shadow-2xl z-20 py-1 overflow-hidden">
-                        <button onClick={() => handleEditClick(u)} className="w-full px-4 py-2 text-left text-sm text-zinc-300 hover:bg-white/[0.05] hover:text-white flex items-center gap-2"><Edit size={14} /> Manage</button>
-                        <button onClick={() => handleDeleteClick(u.id)} className="w-full px-4 py-2 text-left text-sm text-red-400 hover:bg-red-500/10 flex items-center gap-2"><Trash2 size={14} /> Revoke</button>
-                      </div>
-                    )}
+            <tbody className="divide-y divide-[#232730] text-xs">
+              {loading ? (
+                <tr>
+                  <td colSpan={5} className="px-5 py-10 text-center text-zinc-500">
+                    <Loader2 size={16} className="animate-spin inline mr-2" />
+                    Loading users...
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filtered.map((m) => (
+                  <tr key={m.membershipId} className="hover:bg-[#191c23]/50 transition-colors">
+                    <td className="px-5 py-3">
+                      <div className="font-medium text-zinc-100">
+                        {m.firstName} {m.lastName}
+                        {m.userId === currentUserId && (
+                          <span className="ml-2 text-[10px] font-mono text-zinc-500">(you)</span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-zinc-500">{m.email}</div>
+                    </td>
+                    <td className="px-5 py-3">
+                      <select
+                        value={m.roleInOrg}
+                        onChange={(e) =>
+                          handleRoleChange(m, e.target.value as MembershipRole, m.roleId)
+                        }
+                        className="bg-[#0c0d10] border border-[#232730] rounded px-2 py-1 text-xs text-zinc-200 focus:border-zinc-400 focus:outline-none"
+                      >
+                        {MEMBERSHIP_ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-5 py-3">
+                      <select
+                        value={m.roleId || ''}
+                        onChange={(e) =>
+                          handleRoleChange(m, m.roleInOrg, e.target.value || null)
+                        }
+                        className="bg-[#0c0d10] border border-[#232730] rounded px-2 py-1 text-xs text-zinc-200 focus:border-zinc-400 focus:outline-none"
+                      >
+                        <option value="">Default ({m.roleInOrg})</option>
+                        {roles.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-5 py-3">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded text-[11px] border ${
+                          m.isActive
+                            ? 'text-emerald-400 border-emerald-900/50 bg-emerald-950/30'
+                            : 'text-red-400 border-red-900/50 bg-red-950/30'
+                        }`}
+                      >
+                        {m.isActive ? 'Active' : 'Suspended'}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      {m.userId !== currentUserId && (
+                        <button
+                          onClick={() => handleToggleActive(m.userId)}
+                          className="px-2.5 py-1 rounded bg-[#191c23] border border-[#232730] text-[11px] text-zinc-300 hover:text-white cursor-pointer"
+                        >
+                          {m.isActive ? 'Suspend' : 'Activate'}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0a0a0a] border border-white/[0.1] rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col">
-            <div className="px-6 py-4 border-b border-white/[0.05] flex justify-between items-center bg-white/[0.01]">
-              <h3 className="text-lg font-semibold text-white">{editingId ? 'Manage User' : 'Invite New User'}</h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-zinc-500 hover:text-white"><X size={20} /></button>
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="bg-[#121419] border border-[#232730] rounded-lg w-full max-w-md p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-sm font-semibold text-zinc-100">Add team member</h2>
+              <button
+                onClick={() => setIsModalOpen(false)}
+                className="text-zinc-500 hover:text-zinc-200 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
             </div>
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleInvite} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1.5">First Name</label>
-                  <input required type="text" value={formData.firstName} onChange={(e) => setFormData({...formData, firstName: e.target.value})} className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-violet-500/50" />
+                  <label className="block text-xs text-zinc-400 mb-1">First name</label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.firstName}
+                    onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
+                    className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-1.5 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none"
+                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1.5">Last Name</label>
-                  <input required type="text" value={formData.lastName} onChange={(e) => setFormData({...formData, lastName: e.target.value})} className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-violet-500/50" />
+                  <label className="block text-xs text-zinc-400 mb-1">Last name</label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.lastName}
+                    onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
+                    className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-1.5 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none"
+                  />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-zinc-400 mb-1.5">Login Email</label>
-                <input required type="email" value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-violet-500/50" />
+                <label className="block text-xs text-zinc-400 mb-1">Work email</label>
+                <input
+                  type="email"
+                  required
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-1.5 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none"
+                />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Temporary password</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={formData.password}
+                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-1.5 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1.5">Access Role</label>
-                  <select value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value})} className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-violet-500/50 appearance-none">
-                    <option value="OWNER" className="bg-[#121212]">Owner</option>
-                    <option value="ADMIN" className="bg-[#121212]">Admin</option>
-                    <option value="MANAGER" className="bg-[#121212]">Manager</option>
-                    <option value="MEMBER" className="bg-[#121212]">Member</option>
-                    <option value="VIEWER" className="bg-[#121212]">Viewer</option>
+                  <label className="block text-xs text-zinc-400 mb-1">Org tier</label>
+                  <select
+                    value={formData.roleInOrg}
+                    onChange={(e) =>
+                      setFormData({ ...formData, roleInOrg: e.target.value as MembershipRole })
+                    }
+                    className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-2.5 py-1.5 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none"
+                  >
+                    {MEMBERSHIP_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1.5">Account Status</label>
-                  <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})} className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-violet-500/50 appearance-none">
-                    <option value="Active" className="bg-[#121212]">Active</option>
-                    <option value="Inactive" className="bg-[#121212]">Inactive</option>
+                  <label className="block text-xs text-zinc-400 mb-1">Custom RBAC role</label>
+                  <select
+                    value={formData.roleId}
+                    onChange={(e) => setFormData({ ...formData, roleId: e.target.value })}
+                    className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-2.5 py-1.5 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none"
+                  >
+                    <option value="">Use tier default</option>
+                    {roles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
-              
-              {!editingId && (
-                <div className="mt-4 p-3 rounded-xl bg-violet-500/10 border border-violet-500/20 flex gap-3 items-start">
-                  <ShieldAlert size={16} className="text-violet-400 shrink-0 mt-0.5" />
-                  <p className="text-xs text-violet-200">An email invitation will be sent to this user with a temporary password to access the ERP system.</p>
-                </div>
-              )}
-
-              <div className="pt-4 flex justify-end gap-3 mt-4">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-sm text-zinc-300 hover:text-white bg-white/[0.02] border border-white/[0.05] rounded-xl">Cancel</button>
-                <button type="submit" className="px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium rounded-xl shadow-[0_0_15px_rgba(139,92,246,0.3)]">
-                  {editingId ? 'Save Configuration' : 'Send Invite'}
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#232730]">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="px-3 py-1.5 rounded-md bg-[#191c23] border border-[#232730] text-xs text-zinc-300 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-3 py-1.5 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium cursor-pointer"
+                >
+                  {saving ? 'Adding...' : 'Add member'}
                 </button>
               </div>
             </form>
