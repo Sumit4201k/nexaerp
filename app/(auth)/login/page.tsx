@@ -3,120 +3,185 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Eye, EyeOff, LogIn } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react';
+import { loginUser, loginDemoUser } from '@/app/actions/auth';
 
 export default function LoginPage() {
+  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setTimeout(() => {
+    setError('');
+
+    try {
+      const formData = new FormData();
+      formData.append('email', email);
+      formData.append('password', password);
+      const res = await loginUser(formData);
+      if (res?.error) {
+        setError(res.error);
+      } else if (res?.success) {
+        router.push('/dashboard');
+        router.refresh();
+      }
+    } catch {
+      setError('Unable to sign in right now. Please try again.');
+    } finally {
       setLoading(false);
-      window.location.href = '/dashboard';
-    }, 1500);
+    }
   };
 
+  const handleDemoLogin = async () => {
+    setDemoLoading(true);
+    setError('');
+    try {
+      const res = await loginDemoUser();
+      if (res?.error) {
+        setError(res.error);
+      } else if (res?.success) {
+        router.push('/dashboard');
+        router.refresh();
+      }
+    } catch {
+      setError('Unable to start demo session.');
+    } finally {
+      setDemoLoading(false);
+    }
+  };
+
+  const busy = loading || demoLoading;
+
   return (
-    <div className="min-h-screen bg-zinc-950 flex items-center justify-center p-6">
-      <div className="w-full max-w-md">
-        {/* Header / Logo */}
-        <div className="text-center mb-10">
-          <div className="flex justify-center mb-4">
-            <div className="w-20 h-20 bg-gradient-to-br from-violet-500 to-fuchsia-500 rounded-3xl flex items-center justify-center shadow-2xl">
-              <span className="text-white text-6xl font-black tracking-tighter">E</span>
-            </div>
+    <div className="min-h-screen bg-[#0c0d10] flex items-center justify-center p-6">
+      <div className="w-full max-w-sm">
+        {/* Brand */}
+        <div className="flex items-center gap-2.5 mb-8">
+          <div className="w-7 h-7 rounded-md bg-zinc-100 text-zinc-950 flex items-center justify-center font-mono text-xs font-semibold tracking-tighter">
+            NX
           </div>
-          <h1 className="text-5xl font-bold text-white tracking-tighter">ModernERP</h1>
-          <p className="text-zinc-400 mt-1">Enterprise Solution</p>
+          <span className="text-sm font-semibold tracking-tight text-zinc-100">NexaERP</span>
         </div>
 
-        {/* Login Card */}
-        <div className="bg-zinc-900 rounded-3xl p-10 border border-zinc-800 shadow-xl">
-          <h2 className="text-3xl font-semibold text-white text-center mb-2">Sign In</h2>
-          <p className="text-zinc-400 text-center mb-8">Access your business dashboard</p>
+        {/* Card */}
+        <div className="bg-[#121419] border border-[#232730] rounded-lg p-6">
+          <div className="mb-6">
+            <h1 className="text-lg font-semibold text-zinc-100 tracking-tight">Sign in</h1>
+            <p className="text-xs text-zinc-400 mt-1">Enter your workspace credentials to continue.</p>
+          </div>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Email */}
+          {error && (
+            <div className="bg-red-950/40 border border-red-900/60 text-red-300 text-xs p-3 rounded-md mb-4">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm text-zinc-400 mb-2">Email Address</label>
+              <label htmlFor="email" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                Work email
+              </label>
               <input
+                id="email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
-                className="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-6 py-4 text-white focus:border-violet-500 focus:ring-violet-500/30 outline-none transition"
+                placeholder="name@company.com"
+                disabled={busy}
+                className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-400 focus:outline-none transition-colors disabled:opacity-50"
                 required
               />
             </div>
 
-            {/* Password */}
             <div>
-              <label className="block text-sm text-zinc-400 mb-2">Password</label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="password" className="block text-xs font-medium text-zinc-300">
+                  Password
+                </label>
+                <Link href="/forgot-password" className="text-xs text-zinc-400 hover:text-zinc-200 transition-colors">
+                  Forgot password?
+                </Link>
+              </div>
               <div className="relative">
                 <input
-                  type={showPassword ? "text" : "password"}
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-6 py-4 text-white focus:border-violet-500 focus:ring-violet-500/30 outline-none transition"
+                  placeholder="••••••••"
+                  disabled={busy}
+                  className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-2 pr-9 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-400 focus:outline-none transition-colors disabled:opacity-50"
                   required
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-6 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 transition-colors"
                 >
-                  {showPassword ? <EyeOff size={22} /> : <Eye size={22} />}
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
               </div>
             </div>
 
-            {/* Forgot Password */}
-            <div className="text-right">
-              <Link href="/forgot-password" className="text-violet-400 hover:text-violet-300 text-sm">
-                Forgot Password?
-              </Link>
-            </div>
-
-            {/* Sign In Button */}
             <button
               type="submit"
-              disabled={loading}
-              className="w-full bg-violet-600 hover:bg-violet-700 disabled:bg-violet-800 transition-all py-4 rounded-2xl font-semibold text-white flex items-center justify-center gap-3 text-lg shadow-[0_0_20px_rgba(139,92,246,0.3)]"
+              disabled={busy}
+              className="w-full bg-zinc-100 hover:bg-white disabled:opacity-50 text-zinc-950 font-medium text-sm py-2 rounded-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
-              {loading ? "Signing in..." : "Sign In"}
-              {!loading && <LogIn size={24} />}
-            </button>
-
-            {/* Quick Demo Access Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('admin@acmecorp.com');
-                setPassword('password123');
-                setLoading(true);
-                setTimeout(() => {
-                  window.location.href = '/dashboard';
-                }, 400);
-              }}
-              className="w-full py-3 bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.1] transition-all rounded-2xl font-semibold text-violet-300 text-sm flex items-center justify-center gap-2"
-            >
-              ⚡ One-Click Instant Demo Login (Enterprise Admin)
+              {loading ? (
+                <>
+                  <Loader2 size={15} className="animate-spin" />
+                  Signing in...
+                </>
+              ) : (
+                <>
+                  Sign in
+                  <ArrowRight size={15} />
+                </>
+              )}
             </button>
           </form>
 
-          {/* Register Link */}
-          <div className="text-center mt-8 text-zinc-400 text-sm">
-            Don't have an account?{' '}
-            <Link href="/register" className="text-violet-400 font-medium hover:underline">
-              Create account
-            </Link>
+          <div className="relative my-5">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-[#232730]" />
+            </div>
+            <div className="relative flex justify-center text-[11px] uppercase tracking-wider">
+              <span className="bg-[#121419] px-2 text-zinc-500">or</span>
+            </div>
           </div>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleDemoLogin}
+            className="w-full py-2 px-3 bg-[#191c23] hover:bg-[#1f232b] disabled:opacity-50 border border-[#232730] rounded-md text-xs font-medium text-zinc-200 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+          >
+            {demoLoading ? (
+              <>
+                <Loader2 size={14} className="animate-spin" />
+                Opening demo workspace...
+              </>
+            ) : (
+              'Continue with Demo Workspace'
+            )}
+          </button>
         </div>
+
+        <p className="text-center mt-5 text-xs text-zinc-500">
+          No workspace yet?{' '}
+          <Link href="/register" className="text-zinc-200 hover:underline font-medium">
+            Create an account
+          </Link>
+        </p>
       </div>
     </div>
   );
