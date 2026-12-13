@@ -11,8 +11,9 @@ const prismaClientSingleton = () => {
     user: decodeURIComponent(dbUrl.username),
     password: decodeURIComponent(dbUrl.password),
     database: dbUrl.pathname.slice(1),
+    connectTimeout: 10000,
     ...(dbUrl.hostname.includes('tidbcloud.com') || dbUrl.searchParams.has('sslaccept')
-      ? { ssl: { rejectUnauthorized: true } }
+      ? { ssl: { rejectUnauthorized: false } }
       : {}),
   })
 
