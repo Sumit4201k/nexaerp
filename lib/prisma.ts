@@ -8,9 +8,12 @@ const prismaClientSingleton = () => {
   const adapter = new PrismaMariaDb({
     host: dbUrl.hostname,
     port: Number(dbUrl.port) || 3306,
-    user: dbUrl.username,
-    password: dbUrl.password,
+    user: decodeURIComponent(dbUrl.username),
+    password: decodeURIComponent(dbUrl.password),
     database: dbUrl.pathname.slice(1),
+    ...(dbUrl.hostname.includes('tidbcloud.com') || dbUrl.searchParams.has('sslaccept')
+      ? { ssl: { rejectUnauthorized: true } }
+      : {}),
   })
 
   return new PrismaClient({ adapter })

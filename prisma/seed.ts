@@ -3,12 +3,17 @@ import "dotenv/config";
 import { PrismaClient, EmployeeStatus } from '@prisma/client';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 
+const dbUrl = new URL(process.env.DATABASE_URL as string);
+
 const adapter = new PrismaMariaDb({
-  host: "localhost",
-  port: 3306,                    // ← Change to 51213 if your MySQL port is different
-  user: "root",
-  password: "",                  // Leave empty if no password
-  database: "erp_system",        // ← Make sure this matches your database name
+  host: dbUrl.hostname,
+  port: Number(dbUrl.port) || 3306,
+  user: decodeURIComponent(dbUrl.username),
+  password: decodeURIComponent(dbUrl.password),
+  database: dbUrl.pathname.slice(1),
+  ...(dbUrl.hostname.includes('tidbcloud.com') || dbUrl.searchParams.has('sslaccept')
+    ? { ssl: { rejectUnauthorized: true } }
+    : {}),
 });
 
 const prisma = new PrismaClient({ 
