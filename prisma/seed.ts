@@ -87,7 +87,7 @@ async function seedRolesAndPermissions(prisma: PrismaClient) {
 
 async function seedEmployees(prisma: PrismaClient, organizationId: string) {
   const employees = [
-    { employeeCode: 'EMP001', firstName: 'Rahim', lastName: 'Khan', email: 'rahim@acmecorp.com',   department: 'Engineering', designation: 'CTO', salary: 185000, status: EmployeeStatus.ACTIVE },
+    { employeeCode: 'EMP001', firstName: 'Admin', lastName: 'User', email: 'admin@acmecorp.com',   department: 'Engineering', designation: 'CTO', salary: 185000, status: EmployeeStatus.ACTIVE },
     { employeeCode: 'EMP002', firstName: 'Nadia', lastName: 'Ahmed', email: 'nadia@acmecorp.com',   department: 'Sales',      designation: 'Head of Sales', salary: 125000, status: EmployeeStatus.ACTIVE },
     { employeeCode: 'EMP003', firstName: 'Sabbir', lastName: 'Hossain', email: 'sabbir@acmecorp.com', department: 'Finance',    designation: 'Finance Manager', salary: 95000, status: EmployeeStatus.ACTIVE },
     { employeeCode: 'EMP004', firstName: 'Ayesha', lastName: 'Rahman', email: 'ayesha@acmecorp.com', department: 'Marketing',   designation: 'Marketing Manager', salary: 88000, status: EmployeeStatus.ACTIVE },

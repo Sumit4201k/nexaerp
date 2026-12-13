@@ -32,7 +32,7 @@ It uses a business-category switcher to tailor the visible navigation, dashboard
 ### Install and run
 
 ```bash
-git clone https://github.com/Sumit4201k/nexaerp.git
+git clone <your-repository-url>
 cd nexaerp
 npm install
 ```

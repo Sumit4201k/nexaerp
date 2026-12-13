@@ -1,10 +1,9 @@
-// app/layout.tsx
-import './globals.css'; // <-- THIS IS THE MAGIC LINE YOU ARE MISSING
+import './globals.css';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Modern ERP',
-  description: 'Enterprise Solution',
+  title: 'NexaERP',
+  description: 'Operations, inventory, and financial ledger platform.',
 };
 
 export default function RootLayout({
@@ -14,7 +13,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body className="bg-[var(--color-canvas)] text-[var(--color-text)] antialiased selection:bg-zinc-700 selection:text-white">
+        {children}
+      </body>
     </html>
   );
 }

@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { UserPlus, Loader2 } from 'lucide-react';
+import { Loader2, ArrowRight } from 'lucide-react';
 import { registerUser } from '@/app/actions/auth';
 
 export default function RegisterPage() {
@@ -25,73 +25,66 @@ export default function RegisterPage() {
     setError('');
 
     try {
-      // Convert React state to FormData for the Server Action
       const formDataObj = new FormData();
       Object.entries(formData).forEach(([key, value]) => {
         formDataObj.append(key, value);
       });
 
-      // Call the server action
       const result = await registerUser(formDataObj);
 
-      // If the server returns a specific error string, show it
       if (result?.error) {
         setError(result.error);
-      } 
-      // If successful, redirect
-      else if (result?.success) {
+      } else if (result?.success) {
         router.push('/login?registered=true');
       }
     } catch (err) {
-      // If Next.js crashes completely, catch it here!
-      console.error("Frontend caught an error:", err);
-      setError("A critical server error occurred. Check your terminal logs.");
+      console.error('Frontend caught an error:', err);
+      setError('A server error occurred. Please check your connection and try again.');
     } finally {
-      // This ALWAYS runs, unlocking the button no matter what happens
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-zinc-950 via-slate-900 to-zinc-950 flex items-center justify-center p-6">
-      <div className="w-full max-w-lg">
-        <div className="flex justify-center mb-10">
-          <div className="flex items-center gap-3">
-            <div className="w-14 h-14 bg-gradient-to-br from-violet-600 to-fuchsia-600 rounded-2xl flex items-center justify-center">
-              <span className="text-white text-4xl font-bold">E</span>
-            </div>
-            <h1 className="text-4xl font-bold tracking-tighter text-white">ModernERP</h1>
+    <div className="min-h-screen bg-[#0c0d10] flex items-center justify-center p-6">
+      <div className="w-full max-w-md">
+        {/* Brand */}
+        <div className="flex items-center gap-2.5 mb-8">
+          <div className="w-7 h-7 rounded-md bg-zinc-100 text-zinc-950 flex items-center justify-center font-mono text-xs font-semibold tracking-tighter">
+            NX
           </div>
+          <span className="text-sm font-semibold tracking-tight text-zinc-100">NexaERP</span>
         </div>
 
-        <div className="bg-zinc-900 border border-zinc-800 shadow-xl rounded-3xl p-10">
-          <h2 className="text-3xl font-semibold text-white text-center mb-2">Create Account</h2>
-          <p className="text-zinc-400 text-center mb-8">Start your 14-day free trial</p>
+        <div className="bg-[#121419] border border-[#232730] rounded-lg p-6">
+          <div className="mb-6">
+            <h1 className="text-lg font-semibold text-zinc-100 tracking-tight">Create workspace</h1>
+            <p className="text-xs text-zinc-400 mt-1">Set up your organization and administrator account.</p>
+          </div>
 
-          {/* Error Message Display */}
           {error && (
-            <div className="bg-red-500/10 border border-red-500/50 text-red-500 text-sm p-4 rounded-xl mb-6 text-center font-medium">
+            <div className="bg-red-950/40 border border-red-900/60 text-red-300 text-xs p-3 rounded-md mb-4">
               {error}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="grid grid-cols-2 gap-4">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-sm text-zinc-400">First Name</label>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">First name</label>
                 <input
                   type="text"
-                  className="w-full mt-1 bg-zinc-800 border border-zinc-700 text-white rounded-2xl px-5 py-3 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 transition disabled:opacity-50"
+                  className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-2 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none transition-colors disabled:opacity-50"
                   onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
                   required
                   disabled={loading}
                 />
               </div>
               <div>
-                <label className="text-sm text-zinc-400">Last Name</label>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">Last name</label>
                 <input
                   type="text"
-                  className="w-full mt-1 bg-zinc-800 border border-zinc-700 text-white rounded-2xl px-5 py-3 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 transition disabled:opacity-50"
+                  className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-2 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none transition-colors disabled:opacity-50"
                   onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
                   required
                   disabled={loading}
@@ -100,10 +93,10 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="text-sm text-zinc-400">Company Name</label>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">Organization name</label>
               <input
                 type="text"
-                className="w-full mt-1 bg-zinc-800 border border-zinc-700 text-white rounded-2xl px-5 py-3 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 transition disabled:opacity-50"
+                className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-2 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none transition-colors disabled:opacity-50"
                 onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
                 required
                 disabled={loading}
@@ -111,10 +104,10 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="text-sm text-zinc-400">Business Email</label>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">Work email</label>
               <input
                 type="email"
-                className="w-full mt-1 bg-zinc-800 border border-zinc-700 text-white rounded-2xl px-5 py-3 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 transition disabled:opacity-50"
+                className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-2 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none transition-colors disabled:opacity-50"
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 required
                 disabled={loading}
@@ -122,10 +115,10 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="text-sm text-zinc-400">Password</label>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">Password</label>
               <input
                 type="password"
-                className="w-full mt-1 bg-zinc-800 border border-zinc-700 text-white rounded-2xl px-5 py-3 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 transition disabled:opacity-50"
+                className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-2 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none transition-colors disabled:opacity-50"
                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                 required
                 disabled={loading}
@@ -136,27 +129,29 @@ export default function RegisterPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-gradient-to-r from-violet-600 to-fuchsia-600 py-4 rounded-2xl font-semibold mt-6 hover:brightness-110 transition text-white flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed"
+              className="w-full bg-zinc-100 hover:bg-white disabled:opacity-50 text-zinc-950 font-medium text-sm py-2 rounded-md transition-colors flex items-center justify-center gap-2 mt-2 cursor-pointer"
             >
               {loading ? (
                 <>
-                  <Loader2 className="animate-spin inline mr-2" size={20} />
-                  Creating Account...
+                  <Loader2 className="animate-spin" size={15} />
+                  Creating workspace...
                 </>
               ) : (
                 <>
-                  <UserPlus className="inline mr-2" size={20} />
-                  Create Account
+                  Create account
+                  <ArrowRight size={15} />
                 </>
               )}
             </button>
           </form>
-
-          <p className="text-center text-zinc-400 mt-6">
-            Already have an account?{' '}
-            <Link href="/login" className="text-violet-400 hover:underline font-medium">Sign in</Link>
-          </p>
         </div>
+
+        <p className="text-center text-zinc-500 text-xs mt-5">
+          Already have an account?{' '}
+          <Link href="/login" className="text-zinc-200 hover:underline font-medium">
+            Sign in
+          </Link>
+        </p>
       </div>
     </div>
   );
