@@ -1,267 +1,342 @@
 // app/dashboard/products/page.tsx
 'use client';
 
-import { useState } from 'react';
-import { Plus, Search, Filter, MoreHorizontal, Edit, Trash2, X } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Plus, Search, Edit, Trash2, X, Loader2 } from 'lucide-react';
+import {
+  getProducts,
+  createProduct,
+  updateProduct,
+  deleteProduct,
+} from '@/app/actions/erp';
 
-// Initial mock data
-const initialProducts = [
-  { id: 'PRD-001', name: 'MacBook Pro 16"', sku: 'APP-MBP-16', category: 'Electronics', stock: 45, price: '$2,499.00', status: 'In Stock' },
-  { id: 'PRD-002', name: 'Ergonomic Office Chair', sku: 'FUR-EOC-01', category: 'Furniture', stock: 12, price: '$349.00', status: 'Low Stock' },
-  { id: 'PRD-003', name: 'Wireless Noise-Cancelling', sku: 'AUD-WNC-02', category: 'Audio', stock: 0, price: '$299.00', status: 'Out of Stock' },
-];
+interface ProductRow {
+  id: string;
+  name: string;
+  sku: string;
+  category: string;
+  unit: string;
+  price: number;
+  stockCount: number;
+  reorderLevel: number;
+}
 
 export default function ProductsPage() {
-  const [products, setProducts] = useState(initialProducts);
+  const [products, setProducts] = useState<ProductRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
-  
-  // Form State
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState({
-    name: '', sku: '', category: '', stock: 0, price: '', status: 'In Stock'
+    name: '',
+    sku: '',
+    category: 'Electronics',
+    unit: 'pcs',
+    price: '',
+    stockCount: '',
   });
 
-  // Open Modal for Adding
+  const loadProducts = useCallback(async () => {
+    try {
+      setLoading(true);
+      const data = await getProducts();
+      setProducts(data);
+    } catch {
+      setError('Failed to load products from database.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadProducts();
+  }, [loadProducts]);
+
   const handleAddClick = () => {
     setEditingId(null);
-    setFormData({ name: '', sku: '', category: '', stock: 0, price: '', status: 'In Stock' });
+    setError('');
+    setFormData({ name: '', sku: '', category: 'Electronics', unit: 'pcs', price: '', stockCount: '0' });
     setIsModalOpen(true);
   };
 
-  // Open Modal for Editing
-  const handleEditClick = (product: any) => {
-    setEditingId(product.id);
-    setFormData(product);
+  const handleEditClick = (p: ProductRow) => {
+    setEditingId(p.id);
+    setError('');
+    setFormData({
+      name: p.name,
+      sku: p.sku,
+      category: p.category,
+      unit: p.unit,
+      price: String(p.price),
+      stockCount: String(p.stockCount),
+    });
     setIsModalOpen(true);
-    setActiveDropdown(null);
   };
 
-  // Delete Product
-  const handleDeleteClick = (id: string) => {
-    setProducts(products.filter(p => p.id !== id));
-    setActiveDropdown(null);
-  };
-
-  // Submit Form (Add or Edit)
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (editingId) {
-      // Update existing
-      setProducts(products.map(p => p.id === editingId ? { ...formData, id: editingId } : p));
-    } else {
-      // Create new (generate a random ID for mock purposes)
-      const newId = `PRD-${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
-      setProducts([{ ...formData, id: newId }, ...products]);
+  const handleDeleteClick = async (id: string) => {
+    try {
+      await deleteProduct(id);
+      setProducts((prev) => prev.filter((p) => p.id !== id));
+    } catch {
+      setError('Failed to delete product.');
     }
-    setIsModalOpen(false);
   };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      if (editingId) {
+        const updated = await updateProduct(editingId, {
+          name: formData.name,
+          sku: formData.sku,
+          category: formData.category,
+          price: Number(formData.price),
+          stockCount: Number(formData.stockCount),
+        });
+        setProducts((prev) => prev.map((p) => (p.id === editingId ? updated : p)));
+      } else {
+        const created = await createProduct({
+          name: formData.name,
+          sku: formData.sku,
+          category: formData.category,
+          unit: formData.unit,
+          price: Number(formData.price),
+          stockCount: Number(formData.stockCount),
+        });
+        setProducts((prev) => [created, ...prev]);
+      }
+      setIsModalOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save product. Check SKU uniqueness.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const filtered = products.filter(
+    (p) =>
+      p.name.toLowerCase().includes(search.toLowerCase()) ||
+      p.sku.toLowerCase().includes(search.toLowerCase()) ||
+      p.category.toLowerCase().includes(search.toLowerCase())
+  );
 
   return (
-    <div className="space-y-6 relative">
-      {/* Header */}
+    <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-white tracking-tight">Products</h2>
-          <p className="text-zinc-400 text-sm mt-1">Manage your inventory and product catalog.</p>
+          <h1 className="text-xl font-semibold text-zinc-100 tracking-tight">Inventory & Products</h1>
+          <p className="text-xs text-zinc-400 mt-0.5">
+            Database-backed catalog synced with MySQL and audit logging.
+          </p>
         </div>
-        <button 
+        <button
           onClick={handleAddClick}
-          className="flex items-center gap-2 px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium rounded-xl shadow-[0_0_15px_rgba(139,92,246,0.3)] transition-all"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium rounded-md transition-colors cursor-pointer"
         >
-          <Plus size={16} /> Add Product
+          <Plus size={14} /> Add product
         </button>
       </div>
 
-      {/* Table Container */}
-      <div className="bg-[#0a0a0a] border border-white/[0.05] rounded-2xl overflow-visible">
-        {/* Toolbar */}
-        <div className="p-4 border-b border-white/[0.05] flex gap-4">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={16} />
-            <input 
-              type="text" 
-              placeholder="Search products..." 
-              className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl pl-10 pr-4 py-2 text-sm text-zinc-200 focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/50 transition-all"
+      {error && (
+        <div className="bg-red-950/40 border border-red-900/60 text-red-300 text-xs p-3 rounded-md">
+          {error}
+        </div>
+      )}
+
+      <div className="bg-[#121419] border border-[#232730] rounded-lg overflow-hidden">
+        <div className="p-3.5 border-b border-[#232730] flex items-center gap-3">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={14} />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by name, SKU, or category..."
+              className="w-full bg-[#0c0d10] border border-[#232730] rounded-md pl-8 pr-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-400 focus:outline-none"
             />
           </div>
-          <button className="px-4 py-2 bg-white/[0.02] border border-white/[0.05] hover:bg-white/[0.05] rounded-xl text-zinc-300 text-sm font-medium flex items-center gap-2 transition-colors">
-            <Filter size={16} /> Filters
-          </button>
+          <span className="text-[11px] font-mono text-zinc-500 tabular-nums ml-auto">
+            {filtered.length} items
+          </span>
         </div>
 
-        {/* Table */}
-        <div className="overflow-x-auto min-h-[400px]">
-          <table className="w-full text-sm text-left">
-            <thead className="text-xs text-zinc-500 uppercase bg-white/[0.02] border-b border-white/[0.05]">
-              <tr>
-                <th className="px-6 py-4 font-medium">Product Name</th>
-                <th className="px-6 py-4 font-medium">SKU</th>
-                <th className="px-6 py-4 font-medium">Category</th>
-                <th className="px-6 py-4 font-medium">Stock</th>
-                <th className="px-6 py-4 font-medium">Price</th>
-                <th className="px-6 py-4 font-medium">Status</th>
-                <th className="px-6 py-4 font-medium text-right">Actions</th>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-[#232730] text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+                <th className="px-5 py-2.5 font-medium">Product</th>
+                <th className="px-5 py-2.5 font-medium">SKU</th>
+                <th className="px-5 py-2.5 font-medium">Category</th>
+                <th className="px-5 py-2.5 font-medium text-right">Stock</th>
+                <th className="px-5 py-2.5 font-medium text-right">Price</th>
+                <th className="px-5 py-2.5 font-medium">Status</th>
+                <th className="px-5 py-2.5 font-medium text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.05]">
-              {products.map((product) => (
-                <tr key={product.id} className="hover:bg-white/[0.02] transition-colors group">
-                  <td className="px-6 py-4 font-medium text-zinc-200">{product.name}</td>
-                  <td className="px-6 py-4 text-zinc-400">{product.sku}</td>
-                  <td className="px-6 py-4 text-zinc-400">{product.category}</td>
-                  <td className="px-6 py-4 text-zinc-300">{product.stock}</td>
-                  <td className="px-6 py-4 text-zinc-300">{product.price}</td>
-                  <td className="px-6 py-4">
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${
-                      product.status === 'In Stock' ? 'bg-emerald-500/10 text-emerald-400' : 
-                      product.status === 'Low Stock' ? 'bg-amber-500/10 text-amber-400' : 
-                      'bg-red-500/10 text-red-400'
-                    }`}>
-                      {product.status}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-right relative">
-                    <button 
-                      onClick={() => setActiveDropdown(activeDropdown === product.id ? null : product.id)}
-                      className="p-1.5 text-zinc-500 hover:text-white hover:bg-white/[0.1] rounded-lg transition-colors focus:outline-none"
-                    >
-                      <MoreHorizontal size={16} />
-                    </button>
-                    
-                    {/* Action Dropdown Menu */}
-                    {activeDropdown === product.id && (
-                      <div className="absolute right-8 top-10 w-36 bg-[#121212] border border-white/[0.1] rounded-xl shadow-2xl z-20 py-1 overflow-hidden">
-                        <button 
-                          onClick={() => handleEditClick(product)}
-                          className="w-full px-4 py-2 text-left text-sm text-zinc-300 hover:bg-white/[0.05] hover:text-white flex items-center gap-2 transition-colors"
-                        >
-                          <Edit size={14} /> Edit
-                        </button>
-                        <button 
-                          onClick={() => handleDeleteClick(product.id)}
-                          className="w-full px-4 py-2 text-left text-sm text-red-400 hover:bg-red-500/10 flex items-center gap-2 transition-colors"
-                        >
-                          <Trash2 size={14} /> Delete
-                        </button>
-                      </div>
-                    )}
+            <tbody className="divide-y divide-[#232730] text-xs">
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-10 text-center text-zinc-500">
+                    <Loader2 size={16} className="animate-spin inline mr-2" />
+                    Loading inventory...
                   </td>
                 </tr>
-              ))}
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-10 text-center text-zinc-500">
+                    No products found. Add one to persist it to MySQL.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((p) => {
+                  const statusLabel =
+                    p.stockCount <= 0
+                      ? 'Out of Stock'
+                      : p.stockCount <= p.reorderLevel
+                      ? 'Low Stock'
+                      : 'In Stock';
+                  const statusColor =
+                    p.stockCount <= 0
+                      ? 'text-red-400 border-red-900/50 bg-red-950/30'
+                      : p.stockCount <= p.reorderLevel
+                      ? 'text-amber-400 border-amber-900/50 bg-amber-950/30'
+                      : 'text-emerald-400 border-emerald-900/50 bg-emerald-950/30';
+
+                  return (
+                    <tr key={p.id} className="hover:bg-[#191c23]/50 transition-colors">
+                      <td className="px-5 py-3 font-medium text-zinc-100">{p.name}</td>
+                      <td className="px-5 py-3 font-mono text-zinc-400">{p.sku}</td>
+                      <td className="px-5 py-3 text-zinc-400">{p.category}</td>
+                      <td className="px-5 py-3 text-right font-mono tabular-nums text-zinc-200">
+                        {p.stockCount} {p.unit}
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono tabular-nums text-zinc-100">
+                        ${p.price.toFixed(2)}
+                      </td>
+                      <td className="px-5 py-3">
+                        <span className={`inline-block px-2 py-0.5 rounded text-[11px] border ${statusColor}`}>
+                          {statusLabel}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3 text-right space-x-2">
+                        <button
+                          onClick={() => handleEditClick(p)}
+                          aria-label={`Edit ${p.name}`}
+                          className="p-1 text-zinc-400 hover:text-zinc-100 transition-colors cursor-pointer"
+                        >
+                          <Edit size={14} />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteClick(p.id)}
+                          aria-label={`Delete ${p.name}`}
+                          className="p-1 text-zinc-400 hover:text-red-400 transition-colors cursor-pointer"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Add / Edit Modal Overlay */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0a0a0a] border border-white/[0.1] rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col">
-            
-            {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-white/[0.05] flex justify-between items-center bg-white/[0.01]">
-              <h3 className="text-lg font-semibold text-white">
-                {editingId ? 'Edit Product' : 'Add New Product'}
-              </h3>
-              <button 
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="bg-[#121419] border border-[#232730] rounded-lg w-full max-w-md p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-sm font-semibold text-zinc-100">
+                {editingId ? 'Edit product' : 'Add product'}
+              </h2>
+              <button
                 onClick={() => setIsModalOpen(false)}
-                className="text-zinc-500 hover:text-white transition-colors"
+                className="text-zinc-500 hover:text-zinc-200 cursor-pointer"
               >
-                <X size={20} />
+                <X size={16} />
               </button>
             </div>
 
-            {/* Modal Body / Form */}
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-zinc-400 mb-1.5">Product Name</label>
-                <input 
+                <label className="block text-xs text-zinc-400 mb-1">Product name</label>
+                <input
+                  type="text"
                   required
-                  type="text" 
                   value={formData.name}
-                  onChange={(e) => setFormData({...formData, name: e.target.value})}
-                  className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-violet-500/50 transition-all"
-                  placeholder="e.g. Mechanical Keyboard"
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-1.5 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1.5">SKU</label>
-                  <input 
+                  <label className="block text-xs text-zinc-400 mb-1">SKU</label>
+                  <input
+                    type="text"
                     required
-                    type="text" 
                     value={formData.sku}
-                    onChange={(e) => setFormData({...formData, sku: e.target.value})}
-                    className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-violet-500/50 transition-all"
-                    placeholder="e.g. KEY-001"
+                    onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
+                    className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-1.5 text-sm font-mono text-zinc-100 focus:border-zinc-400 focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1.5">Price</label>
-                  <input 
+                  <label className="block text-xs text-zinc-400 mb-1">Category</label>
+                  <input
+                    type="text"
                     required
-                    type="text" 
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-1.5 text-sm text-zinc-100 focus:border-zinc-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Price ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    required
                     value={formData.price}
-                    onChange={(e) => setFormData({...formData, price: e.target.value})}
-                    className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-violet-500/50 transition-all"
-                    placeholder="e.g. $149.00"
+                    onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                    className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-1.5 text-sm font-mono text-zinc-100 focus:border-zinc-400 focus:outline-none"
                   />
                 </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1.5">Stock</label>
-                  <input 
+                  <label className="block text-xs text-zinc-400 mb-1">Stock count</label>
+                  <input
+                    type="number"
+                    min="0"
                     required
-                    type="number" 
-                    value={formData.stock}
-                    onChange={(e) => setFormData({...formData, stock: parseInt(e.target.value) || 0})}
-                    className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-violet-500/50 transition-all"
+                    value={formData.stockCount}
+                    onChange={(e) => setFormData({ ...formData, stockCount: e.target.value })}
+                    className="w-full bg-[#0c0d10] border border-[#232730] rounded-md px-3 py-1.5 text-sm font-mono text-zinc-100 focus:border-zinc-400 focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1.5">Status</label>
-                  <select 
-                    value={formData.status}
-                    onChange={(e) => setFormData({...formData, status: e.target.value})}
-                    className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-violet-500/50 transition-all appearance-none"
-                  >
-                    <option value="In Stock" className="bg-[#121212]">In Stock</option>
-                    <option value="Low Stock" className="bg-[#121212]">Low Stock</option>
-                    <option value="Out of Stock" className="bg-[#121212]">Out of Stock</option>
-                  </select>
-                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-zinc-400 mb-1.5">Category</label>
-                <input 
-                  required
-                  type="text" 
-                  value={formData.category}
-                  onChange={(e) => setFormData({...formData, category: e.target.value})}
-                  className="w-full bg-white/[0.02] border border-white/[0.05] rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-violet-500/50 transition-all"
-                  placeholder="e.g. Electronics"
-                />
-              </div>
-
-              {/* Modal Actions */}
-              <div className="pt-4 flex justify-end gap-3 mt-4">
-                <button 
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#232730]">
+                <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-sm font-medium text-zinc-300 hover:text-white bg-white/[0.02] hover:bg-white/[0.05] border border-white/[0.05] rounded-xl transition-colors"
+                  className="px-3 py-1.5 rounded-md bg-[#191c23] border border-[#232730] text-xs text-zinc-300 hover:text-white cursor-pointer"
                 >
                   Cancel
                 </button>
-                <button 
+                <button
                   type="submit"
-                  className="px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium rounded-xl shadow-[0_0_15px_rgba(139,92,246,0.3)] transition-all"
+                  disabled={saving}
+                  className="px-3 py-1.5 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium disabled:opacity-50 cursor-pointer"
                 >
-                  {editingId ? 'Save Changes' : 'Create Product'}
+                  {saving ? 'Saving...' : editingId ? 'Save changes' : 'Create product'}
                 </button>
               </div>
             </form>

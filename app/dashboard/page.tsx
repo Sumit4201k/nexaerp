@@ -1,254 +1,225 @@
 // app/dashboard/page.tsx
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { 
-  ArrowUpRight, 
-  ArrowDownRight, 
-  DollarSign, 
-  Users, 
-  Package, 
-  CreditCard, 
-  Activity,
-  Layers,
-  Store,
-  Factory,
-  Truck,
-  Briefcase,
-  ShieldCheck,
-  FolderKanban,
-  Calculator,
-  Plus,
-  ArrowRight,
-  Sparkles,
-  CheckCircle2
-} from 'lucide-react';
+import { ArrowRight, Store, Calculator } from 'lucide-react';
 import { useERP } from '@/lib/erpContext';
-import { BUSINESS_CATEGORIES, BusinessCategoryId } from '@/lib/businessModules';
+import { BUSINESS_CATEGORIES } from '@/lib/businessModules';
+import { getDashboardSummary } from '@/app/actions/erp';
+
+interface DashboardSummary {
+  organizationName: string;
+  productCount: number;
+  customerCount: number;
+  employeeCount: number;
+  warehouseCount: number;
+  totalInventoryValue: number;
+  lowStockCount: number;
+  totalUnits: number;
+  recentLogs: {
+    id: string;
+    action: string;
+    resource: string;
+    resourceId: string | null;
+    createdAt: string;
+  }[];
+}
 
 export default function DashboardPage() {
   const { activeCategoryId, activeCategory, selectCategory, visibleModules } = useERP();
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
 
-  // Dynamic KPIs according to active business category
-  const getCategoryKPIs = () => {
-    switch (activeCategoryId) {
-      case 'retail':
-      case 'restaurant':
-        return [
-          { title: 'Today POS Store Revenue', value: '$14,890.50', change: '+24.5%', isPositive: true, icon: DollarSign, sub: '84 tickets tendered' },
-          { title: 'Avg Basket Size', value: '$84.20', change: '+5.2%', isPositive: true, icon: CreditCard, sub: '3.4 items / ticket' },
-          { title: 'Inventory Reorder Alerts', value: '4 SKUs', change: '-2 items', isPositive: true, icon: Package, sub: 'Below minimum threshold' },
-          { title: 'Customer Loyalty Visits', value: '312', change: '+18.0%', isPositive: true, icon: Users, sub: 'Walk-ins & repeats' },
-        ];
-      case 'manufacturing':
-        return [
-          { title: 'Active Shop Work Orders', value: '18 Orders', change: '+3 new', isPositive: true, icon: Factory, sub: 'On assembly lines' },
-          { title: 'Monthly Finished Yield', value: '98.4%', change: '+0.8%', isPositive: true, icon: Activity, sub: '0.6% scrap tolerance' },
-          { title: 'Raw Materials PO Spend', value: '$64,200', change: '-4.1%', isPositive: true, icon: DollarSign, sub: 'Direct factory vendor buy' },
-          { title: 'Machinery Uptime', value: '99.2%', change: '+1.5%', isPositive: true, icon: ShieldCheck, sub: 'Cleanroom & CNC cells' },
-        ];
-      case 'services':
-        return [
-          { title: 'Billable Staff Utilization', value: '94.2%', change: '+6.1%', isPositive: true, icon: Activity, sub: '520 billable hrs logged' },
-          { title: 'Active Client Contracts', value: '12 Retainers', change: '+2 new', isPositive: true, icon: Briefcase, sub: '$290k contract value' },
-          { title: 'Monthly Invoiced Retainers', value: '$78,400', change: '+14.2%', isPositive: true, icon: DollarSign, sub: 'Net consulting revenue' },
-          { title: 'Delivery Milestone Health', value: '100%', change: 'On Track', isPositive: true, icon: FolderKanban, sub: 'Zero SLA breaches' },
-        ];
-      case 'wholesale':
-      default:
-        return [
-          { title: 'Gross B2B Revenue (MTD)', value: '$184,520.00', change: '+18.4%', isPositive: true, icon: DollarSign, sub: 'Trade invoices & contracts' },
-          { title: 'Active Warehouses Stock', value: '24,750 Units', change: '+12.1%', isPositive: true, icon: Package, sub: 'Across 3 distribution hubs' },
-          { title: 'Pending Vendor POs', value: '$72,500.00', change: '4 orders', isPositive: true, icon: Truck, sub: 'Goods receipt expected' },
-          { title: 'Active Corporate Clients', value: '142 Accounts', change: '+9 accounts', isPositive: true, icon: Users, sub: '88% repeat orders' },
-        ];
-    }
-  };
+  useEffect(() => {
+    getDashboardSummary()
+      .then(setSummary)
+      .catch(() => {});
+  }, []);
 
-  const currentKPIs = getCategoryKPIs();
-
-  const recentActivity = [
-    { id: 1, action: 'B2B Sales Invoice Settled', user: 'TechNova Solutions', amount: '+$12,500.00', time: '5 mins ago', status: 'Completed' },
-    { id: 2, action: 'POS Ticket Paid (Terminal 01)', user: 'Walk-in Customer', amount: '+$449.00', time: '14 mins ago', status: 'Completed' },
-    { id: 3, action: 'Work Order Released (Assembly)', user: 'Assembly Line Alpha', amount: '150 Units', time: '1 hour ago', status: 'In Progress' },
-    { id: 4, action: 'Vendor PO Issued to Silicon Micro', user: 'Procurement Dept', amount: '-$45,000.00', time: '3 hours ago', status: 'Approved' },
-    { id: 5, action: 'Direct Deposit Payroll Disbursed', user: 'All Staff (Monthly)', amount: '-$38,011.00', time: '5 hours ago', status: 'Processed' },
+  const kpis = [
+    {
+      title: 'Inventory Valuation',
+      value: summary ? `$${summary.totalInventoryValue.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : '—',
+      meta: summary ? `${summary.totalUnits} units across ${summary.productCount} SKUs` : 'Loading...',
+    },
+    {
+      title: 'Active Customers',
+      value: summary ? String(summary.customerCount) : '—',
+      meta: 'Organization CRM records',
+    },
+    {
+      title: 'Staff Headcount',
+      value: summary ? String(summary.employeeCount) : '—',
+      meta: 'Active HR directory',
+    },
+    {
+      title: 'Reorder Alerts',
+      value: summary ? `${summary.lowStockCount} SKUs` : '—',
+      meta: 'At or below reorder threshold',
+    },
   ];
 
   return (
-    <div className="space-y-8 fade-in">
-      
-      {/* 30-Year Expert Header & Business Category Fast Switcher Banner */}
-      <div className="bg-gradient-to-r from-violet-950/40 via-purple-950/20 to-black border border-violet-500/20 rounded-2xl p-6 relative overflow-hidden shadow-2xl">
-        <div className="absolute top-0 right-0 w-80 h-80 bg-violet-600/10 rounded-full blur-3xl pointer-events-none" />
-        
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className={`px-3 py-1 rounded-full text-xs font-bold border ${activeCategory.badgeBg}`}>
-                ● Active Profile: {activeCategory.name}
-              </span>
-              <span className="text-xs text-zinc-400">
-                {visibleModules.length} Modules Online & Interactive
-              </span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Enterprise Operations Center
-            </h2>
-            <p className="text-zinc-300 text-sm mt-1 max-w-2xl">
-              {activeCategory.description}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Link 
-              href="/dashboard/pos"
-              className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-semibold shadow-[0_0_15px_rgba(16,185,129,0.3)] transition-all flex items-center gap-2"
-            >
-              <Store size={16} /> Open POS Register
-            </Link>
-            <Link 
-              href="/dashboard/accounting"
-              className="px-4 py-2.5 bg-violet-600 hover:bg-violet-500 text-white rounded-xl text-sm font-semibold shadow-[0_0_15px_rgba(139,92,246,0.3)] transition-all flex items-center gap-2"
-            >
-              <Calculator size={16} /> Financial Ledger
-            </Link>
-          </div>
+    <div className="space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <p className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+            {summary?.organizationName ? `${summary.organizationName} · ` : ''}
+            {activeCategory.name}
+          </p>
+          <h1 className="text-xl font-semibold text-zinc-100 tracking-tight mt-0.5">
+            Operations Overview
+          </h1>
         </div>
 
-        {/* 1-Click Fast Business Category Selector Pills */}
-        <div className="mt-6 pt-5 border-t border-white/[0.08] relative z-10">
-          <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-            <Sparkles size={14} className="text-violet-400" /> Click to instantly preview ERP tailored for your business:
-          </p>
-
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
-            {BUSINESS_CATEGORIES.map(cat => {
-              const isActive = cat.id === activeCategoryId;
-              return (
-                <button
-                  key={cat.id}
-                  onClick={() => selectCategory(cat.id)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-2 border ${
-                    isActive
-                      ? 'bg-violet-600 text-white border-violet-400 shadow-[0_0_15px_rgba(139,92,246,0.4)] scale-[1.02]'
-                      : 'bg-white/[0.03] text-zinc-300 hover:text-white hover:bg-white/[0.07] border-white/[0.06]'
-                  }`}
-                >
-                  <span className={`w-2 h-2 rounded-full bg-gradient-to-r ${cat.color}`} />
-                  <span>{cat.name.split('(')[0].trim()}</span>
-                  {isActive && <CheckCircle2 size={13} className="text-white" />}
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/dashboard/pos"
+            className="px-3 py-1.5 rounded-md bg-[#121419] hover:bg-[#191c23] border border-[#232730] text-xs font-medium text-zinc-200 transition-colors inline-flex items-center gap-1.5"
+          >
+            <Store size={14} className="text-zinc-400" />
+            POS Register
+          </Link>
+          <Link
+            href="/dashboard/accounting"
+            className="px-3 py-1.5 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium transition-colors inline-flex items-center gap-1.5"
+          >
+            <Calculator size={14} />
+            General Ledger
+          </Link>
         </div>
       </div>
 
-      {/* KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {currentKPIs.map((kpi, index) => (
-          <div key={index} className="bg-[#0a0a0a] border border-white/[0.05] p-6 rounded-2xl relative overflow-hidden group hover:border-violet-500/30 transition-all">
-            <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-violet-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            
-            <div className="flex justify-between items-start mb-4">
-              <div className="p-2.5 bg-white/[0.03] rounded-xl border border-white/[0.05]">
-                <kpi.icon size={20} className="text-violet-400" />
-              </div>
-              <div className={`flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-full ${
-                kpi.isPositive ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'
-              }`}>
-                {kpi.isPositive ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
-                {kpi.change}
-              </div>
+      {/* Industry Preset Strip */}
+      <div className="border-b border-[#232730] flex items-center gap-1 overflow-x-auto custom-scrollbar">
+        {BUSINESS_CATEGORIES.map((cat) => {
+          const isActive = cat.id === activeCategoryId;
+          return (
+            <button
+              key={cat.id}
+              onClick={() => selectCategory(cat.id)}
+              className={`px-3 py-2 text-xs font-medium whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                isActive
+                  ? 'border-zinc-100 text-zinc-100'
+                  : 'border-transparent text-zinc-500 hover:text-zinc-300'
+              }`}
+            >
+              {cat.name.split('(')[0].trim()}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Live Database KPI Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 bg-[#121419] border border-[#232730] rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-[#232730]">
+        {kpis.map((kpi, index) => (
+          <div key={index} className="p-4 sm:p-5">
+            <div className="text-xs text-zinc-400 font-medium mb-3">{kpi.title}</div>
+            <div className="text-2xl font-semibold text-zinc-100 font-mono tabular-nums tracking-tight">
+              {kpi.value}
             </div>
-            <div>
-              <h3 className="text-2xl font-bold text-white mb-0.5">{kpi.value}</h3>
-              <p className="text-zinc-400 text-sm font-medium">{kpi.title}</p>
-              <p className="text-xs text-zinc-500 mt-1">{kpi.sub}</p>
-            </div>
+            <div className="text-[11px] text-zinc-500 mt-1">{kpi.meta}</div>
           </div>
         ))}
       </div>
 
-      {/* Main Grid: Live ERP Operations & Active Modules Quick Launch */}
+      {/* Main Content Split */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Left Column (2 Cols): Live Transaction Stream */}
-        <div className="lg:col-span-2 bg-[#0a0a0a] border border-white/[0.05] rounded-2xl p-6 shadow-xl">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h3 className="text-lg font-semibold text-white">Live Enterprise Transaction Feed</h3>
-              <p className="text-xs text-zinc-500">Real-time synchronized across all departments</p>
-            </div>
-            <Link 
-              href="/dashboard/sales" 
-              className="text-xs text-violet-400 hover:text-violet-300 font-semibold transition-colors flex items-center gap-1"
+        {/* Live Audit Activity */}
+        <div className="lg:col-span-2 bg-[#121419] border border-[#232730] rounded-lg overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[#232730] flex items-center justify-between">
+            <h2 className="text-sm font-medium text-zinc-100">Live system audit feed</h2>
+            <Link
+              href="/dashboard/audit"
+              className="text-xs text-zinc-400 hover:text-zinc-100 transition-colors inline-flex items-center gap-1"
             >
-              All Invoices <ArrowRight size={14} />
+              Full audit log <ArrowRight size={13} />
             </Link>
           </div>
-          
-          <div className="space-y-3">
-            {recentActivity.map((activity) => (
-              <div key={activity.id} className="flex items-center justify-between p-4 rounded-xl bg-white/[0.02] border border-white/[0.03] hover:bg-white/[0.04] transition-colors">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-violet-500/10 flex items-center justify-center border border-violet-500/20 text-violet-400">
-                    <Activity size={18} />
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-zinc-100">{activity.action}</p>
-                    <p className="text-xs text-zinc-400">{activity.user} • <span className="text-zinc-500">{activity.time}</span></p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm font-bold text-white font-mono">{activity.amount}</p>
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-medium">
-                    {activity.status}
-                  </span>
-                </div>
-              </div>
-            ))}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#232730] text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+                  <th className="px-5 py-2.5 font-medium">Action</th>
+                  <th className="px-5 py-2.5 font-medium">Resource</th>
+                  <th className="px-5 py-2.5 font-medium">Reference</th>
+                  <th className="px-5 py-2.5 font-medium text-right">Time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#232730] text-xs">
+                {!summary ? (
+                  <tr>
+                    <td colSpan={4} className="px-5 py-8 text-center text-zinc-500">
+                      Loading live events...
+                    </td>
+                  </tr>
+                ) : summary.recentLogs.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-5 py-8 text-center text-zinc-500">
+                      No audit events yet. Add a product, customer, or employee to see live logs.
+                    </td>
+                  </tr>
+                ) : (
+                  summary.recentLogs.map((log) => (
+                    <tr key={log.id} className="hover:bg-[#191c23]/50 transition-colors">
+                      <td className="px-5 py-3">
+                        <span className="inline-block px-2 py-0.5 rounded text-[11px] font-mono bg-[#191c23] border border-[#2a2f3a] text-zinc-200">
+                          {log.action}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3 font-medium text-zinc-200">{log.resource}</td>
+                      <td className="px-5 py-3 font-mono text-zinc-400">
+                        {log.resourceId ? log.resourceId.slice(0, 12) : '—'}
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono text-zinc-500 tabular-nums">
+                        {new Date(log.createdAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
 
-        {/* Right Column: Active Module Launcher */}
-        <div className="bg-[#0a0a0a] border border-white/[0.05] rounded-2xl p-6 flex flex-col justify-between shadow-xl">
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-white">Current Mode Modules</h3>
-              <span className="text-xs font-mono text-violet-400 font-semibold">{visibleModules.length} Active</span>
-            </div>
-            <p className="text-xs text-zinc-400 mb-4">
-              These operational modules are enabled for <strong>{activeCategory.name.split('(')[0].trim()}</strong>:
-            </p>
-
-            <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1 custom-scrollbar">
-              {visibleModules.slice(0, 7).map(mod => (
-                <Link
-                  key={mod.id}
-                  href={mod.href}
-                  className="p-3 rounded-xl bg-white/[0.02] hover:bg-white/[0.05] border border-white/[0.03] flex items-center justify-between group transition-all"
-                >
-                  <div className="min-w-0 pr-2">
-                    <p className="text-sm font-semibold text-zinc-200 group-hover:text-white truncate">
-                      {mod.label}
-                    </p>
-                    <p className="text-[11px] text-zinc-500 truncate">{mod.shortDesc}</p>
-                  </div>
-                  <ArrowRight size={14} className="text-zinc-500 group-hover:text-violet-400 transition-colors shrink-0" />
-                </Link>
-              ))}
-            </div>
+        {/* Active Modules Directory */}
+        <div className="bg-[#121419] border border-[#232730] rounded-lg flex flex-col">
+          <div className="px-5 py-3.5 border-b border-[#232730] flex items-center justify-between">
+            <h2 className="text-sm font-medium text-zinc-100">Enabled modules</h2>
+            <span className="text-[11px] font-mono text-zinc-500 tabular-nums">
+              {visibleModules.length} active
+            </span>
           </div>
 
-          <div className="pt-4 mt-4 border-t border-white/[0.05]">
+          <div className="divide-y divide-[#232730] flex-1 overflow-y-auto max-h-[340px] custom-scrollbar">
+            {visibleModules.slice(0, 8).map((mod) => (
+              <Link
+                key={mod.id}
+                href={mod.href}
+                className="px-5 py-2.5 flex items-center justify-between hover:bg-[#191c23]/50 transition-colors group"
+              >
+                <div className="min-w-0 pr-3">
+                  <div className="text-xs font-medium text-zinc-200 group-hover:text-white truncate">
+                    {mod.label}
+                  </div>
+                  <div className="text-[11px] text-zinc-500 truncate">{mod.shortDesc}</div>
+                </div>
+                <ArrowRight size={13} className="text-zinc-600 group-hover:text-zinc-300 shrink-0" />
+              </Link>
+            ))}
+          </div>
+
+          <div className="px-5 py-3 border-t border-[#232730]">
             <Link
               href="/dashboard/settings"
-              className="w-full py-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] text-zinc-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all border border-white/[0.05]"
+              className="text-xs text-zinc-400 hover:text-zinc-100 transition-colors inline-flex items-center gap-1"
             >
-              Customize Industry Modules in Settings →
+              Manage modules in settings <ArrowRight size={13} />
             </Link>
           </div>
         </div>
