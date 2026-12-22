@@ -1,5 +1,7 @@
 # NexaERP – Multi-Module Business ERP & CRM Platform
 
+**Live Demo:** https://nexaerp-plum.vercel.app
+
 NexaERP is a responsive, multi-industry business ERP and CRM platform built with Next.js, React, TypeScript, Tailwind CSS, and Prisma.
 
 It uses a business-category switcher to tailor the visible navigation, dashboard metrics, and available modules for retail, manufacturing, distribution, professional services, hospitality, healthcare, construction, and enterprise operations.
